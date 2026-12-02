@@ -32,7 +32,7 @@ CONFIG.allowedTechnicians = new Set([...CONFIG.phTechnicians, ...CONFIG.colTechn
 const state = { sheets: {}, activeSheet: 'All Tickets', technicianGroup: 'all', visibleColumns: {}, done: new Set(), noUpdate: new Set(), updateNeeded: new Map(), edits: new Map(), reportTime: null, sort: { column: null, direction: 'asc' } };
 const $ = (selector) => document.querySelector(selector);
 const text = (value) => value === undefined || value === null ? '' : String(value);
-const normalise = (value) => text(value).trim().replace(/\\s+/g, ' ').toLowerCase();
+const normalise = (value) => text(value).trim().replace(/\s+/g, ' ').toLowerCase();
 const getDate = (value) => {
   if (value instanceof Date && !Number.isNaN(value.getTime())) return value;
   if (typeof value === 'number') return XLSX.SSF.parse_date_code(value) ? new Date((value - 25569) * 86400 * 1000) : null;
