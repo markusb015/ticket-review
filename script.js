@@ -1,7 +1,6 @@
 /* global XLSX */
 
 const CONFIG = {
-  sourceSheet: 'All Tickets',
   alertKeywords: [
     ['OPM availability alerts', 'OPM'],
     ['OPM Infra Alerts', 'OPM'],
@@ -33,7 +32,7 @@ CONFIG.allowedTechnicians = new Set([...CONFIG.phTechnicians, ...CONFIG.colTechn
 const state = { sheets: {}, activeSheet: 'All Tickets', technicianGroup: 'all', visibleColumns: {}, done: new Set(), noUpdate: new Set(), updateNeeded: new Map(), edits: new Map(), reportTime: null, sort: { column: null, direction: 'asc' } };
 const $ = (selector) => document.querySelector(selector);
 const text = (value) => value === undefined || value === null ? '' : String(value);
-const normalise = (value) => text(value).trim().replace(/\s+/g, ' ').toLowerCase();
+const normalise = (value) => text(value).trim().replace(/\\s+/g, ' ').toLowerCase();
 const getDate = (value) => {
   if (value instanceof Date && !Number.isNaN(value.getTime())) return value;
   if (typeof value === 'number') return XLSX.SSF.parse_date_code(value) ? new Date((value - 25569) * 86400 * 1000) : null;
@@ -65,8 +64,14 @@ function updateClock() { $('#currentTime').textContent = new Date().toLocaleStri
 setInterval(updateClock, 1000); updateClock();
 
 function findHeaderRow(rows) {
+  // Detect the real ticket table header instead of relying on report metadata
+  // or a particular worksheet name. ServiceDesk exports may have several
+  // introductory rows before the header (for example, rows 1–7).
   const required = ['RequestID', 'Technician', 'Request Status', 'Region', 'Subject'];
-  return rows.findIndex((row, i) => i < 20 && required.every((key) => row.map(text).includes(key)));
+  return rows.findIndex((row) => {
+    const values = row.map((value) => normalise(value));
+    return required.every((key) => values.includes(normalise(key)));
+  });
 }
 
 function loadFile(file) {
@@ -74,13 +79,13 @@ function loadFile(file) {
   reader.onload = (event) => {
     try {
       const workbook = XLSX.read(event.target.result, { type: 'array', cellDates: true });
-      if (!workbook.SheetNames.includes(CONFIG.sourceSheet)) throw new Error(`The workbook does not contain an “${CONFIG.sourceSheet}” sheet.`);
-      const sheet = workbook.Sheets[CONFIG.sourceSheet];
+      if (!workbook.SheetNames.length) throw new Error('The workbook does not contain any worksheets.');
+      // Always use the first worksheet. Its name can vary between exports.
+      const sheet = workbook.Sheets[workbook.SheetNames[0]];
       const rawRows = XLSX.utils.sheet_to_json(sheet, { header: 1, defval: '', raw: true });
       const headerIndex = findHeaderRow(rawRows);
-      if (headerIndex < 0) throw new Error('Could not find the required All Tickets column headers in the first 20 rows.');
+      if (headerIndex < 0) throw new Error('Could not find the required ticket column headers in the first worksheet.');
       const headers = rawRows[headerIndex].map(text);
-      const range = XLSX.utils.decode_range(sheet['!ref']);
       const sourceRows = rawRows.slice(headerIndex + 1).map((row, offset) => ({ row, offset })).filter(({ row }) => row.some((value) => value !== '')).map(({ row, offset }) => {
         const ticket = Object.fromEntries(headers.map((header, index) => [header, row[index] ?? '']));
         const requestCell = sheet[XLSX.utils.encode_cell({ r: headerIndex + 1 + offset, c: headers.indexOf('RequestID') })];
